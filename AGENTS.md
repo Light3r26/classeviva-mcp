@@ -48,9 +48,17 @@ Una sessione CLI avviata in sandbox di sola lettura può fallire prima dell'MCP 
 - Prima di eseguire quel target in un ambiente utente, verificare che il server MCP chiamato `classeviva` non abbia argomenti o variabili d'ambiente personalizzati: il target rimuove e ricrea la registrazione con il solo percorso assoluto del binario.
 - Prima di pubblicare, verificare il diff e l'esito di `go test ./...`; poi controllare installazione, registrazione MCP e almeno una chiamata reale da una sessione nuova.
 
+## Privacy verso l'agente (decisione 0.2.0)
+
+- Il confine è `internal/classeviva/privacy.go`: ogni payload JSON passa per `projectForAgent` nel client prima di raggiungere il layer MCP. Non restituire mai JSON grezzo dell'API a uno strumento e non aggiungere campi alle allowlist senza averne verificato la natura (nomi, codici fiscali, descrizioni di classe, motivi di assenza e campi futuri sconosciuti restano fuori per impostazione predefinita). Ogni nuovo campo/endpoint richiede un test di non-fuga in `privacy_test.go` con payload fittizio misto.
+- `get_profile` è stato rimosso di proposito: la scheda `/card` contiene nome, data di nascita e codice fiscale. Non reintrodurre la chiamata `/card` né un suo equivalente senza una decisione privacy esplicita.
+- `get_setup_status` restituisce solo il booleano `configured`. Il percorso del file credenziali resta disponibile solo all'operatore umano via CLI (`--credentials-path`), mai via MCP, perché contiene il nome utente del sistema operativo.
+- Gli errori MCP non devono includere percorso del file credenziali né URL delle richieste (contengono la matricola): non avvolgere con `%w` errori di trasporto o del filesystem nei percorsi che tornano all'agente.
+- Le stringhe libere conservate sono ripulite da UID/matricola/password/codice fiscale/e-mail, ma un nome in prosa può restare: documentare il rischio residuo, non dichiarare l'anonimato assoluto. I byte dei download non passano dal filtro perché non entrano nel risultato MCP; sono scritti nel percorso scelto dall'utente.
+
 ## Dati scolastici e credenziali
 
-- Non leggere o stampare il file delle credenziali e non riportare UID o password. Usare `get_setup_status`, che restituisce solo lo stato e il percorso.
+- Non leggere o stampare il file delle credenziali e non riportare UID o password. Usare `get_setup_status`, che restituisce solo il booleano `configured`.
 - Non salvare credenziali o risposte personali di ClasseViva nel repository, nei log condivisi, nei test o in questo file.
 - Durante le verifiche limitare date e quantità di dati; riportare esiti e conteggi, non materie, docenti, assenze o altri dettagli personali.
 - Le chiamate di consultazione sono in sola lettura. Per scaricare materiale didattico, farlo solo su richiesta esplicita e nel percorso indicato dall'utente.

@@ -13,10 +13,16 @@ sono documentati i flussi dell'interfaccia utente, non il contratto REST;
 per esempio, la [guida ufficiale alla Bacheca](https://www.spaggiari.eu/assistenza-classeviva-famiglie/assistenza-classeviva-segreterie/bacheca-consulta-la-bacheca)
 descrive l'apertura di una comunicazione e il download del suo allegato.
 
-Le risposte JSON sono restituite quasi senza trasformazioni. Il progetto non
-mantiene uno schema completo dei payload restituiti dal registro. Per questo
-la tabella documenta metodo, percorso e comportamento osservabile, non tutti
-i campi dei dati scolastici.
+Le risposte JSON non sono più restituite grezze: dal 0.2.0 il client le
+proietta su un'allowlist di campi per endpoint (`internal/classeviva/privacy.go`)
+prima che raggiungano il server MCP e quindi l'agente. Il progetto non
+mantiene uno schema completo dei payload del registro, ma mantiene
+esplicitamente l'elenco dei campi inoltrati; tutto il resto — in particolare
+nomi di studenti e docenti, codici fiscali, descrizioni di classe, codici
+di scuola/classe, motivi di giustificazione delle assenze, messaggi privati
+e campi futuri sconosciuti — viene scartato in locale. La tabella documenta
+metodo, percorso e comportamento osservabile, non tutti i campi dei dati
+scolastici restituiti dall'API.
 
 ## API mobile in produzione
 
@@ -29,20 +35,25 @@ https://web.spaggiari.eu/rest/v1
 | Metodo e percorso | Strumento MCP | Richiesta e risposta | Effetti |
 | --- | --- | --- | --- |
 | `POST /auth/login` | Interno al client | Invia i campi `uid`, `pass`, `ident`; estrae `token` dalla risposta JSON. | Crea una sessione API, non modifica dati scolastici. |
-| `GET /students/{studentId}/card` | `get_profile` | Nessun parametro; restituisce il JSON della scheda. | Lettura. |
 | `GET /students/{studentId}/agenda/all/{from}/{to}` | `get_agenda` | Date `YYYYMMDD`, intervallo inclusivo; restituisce il JSON dell'agenda (compiti, eventi e lezioni). | Lettura. |
 | `GET /students/{studentId}/homeworks/index` | `list_homeworks` | Elenco separato dei compiti con date di assegnazione e scadenza; nessun filtro server. | Lettura, non modifica lo stato. |
 | `GET /students/{studentId}/lessons/today` | `list_lessons` | Nessun parametro; restituisce il JSON delle lezioni del giorno scelto dal servizio. | Lettura. |
 | `GET /students/{studentId}/lessons/{date}` | `list_lessons` | `date` è `YYYYMMDD`; restituisce il JSON delle lezioni di quel giorno. | Lettura. |
 | `GET /students/{studentId}/lessons/{from}/{to}` | `list_lessons` | Date `YYYYMMDD`, intervallo inclusivo; restituisce il JSON delle lezioni. | Lettura. |
-| `GET /students/{studentId}/absences/details` | `list_absences` | Nessun parametro; restituisce il JSON dei dettagli di tutte le assenze. | Lettura. |
-| `GET /students/{studentId}/absences/details/{from}` | `list_absences` | `from` è `YYYYMMDD`; restituisce i dettagli dalla data indicata. | Lettura. |
-| `GET /students/{studentId}/absences/details/{from}/{to}` | `list_absences` | Date `YYYYMMDD`, intervallo inclusivo; restituisce i dettagli delle assenze. | Lettura. |
-| `GET /students/{studentId}/noticeboard` | `list_noticeboard` | Nessun parametro; restituisce il JSON degli avvisi e dei metadati, inclusi gli indici degli allegati quando presenti. | Lettura; non segna gli avvisi come letti. |
+| `GET /students/{studentId}/absences/details` | `list_absences` | Nessun parametro; restituisce gli eventi di assenza dopo la proiezione privacy (tipo evento, data, ora, stato di giustificazione; mai i motivi). | Lettura. |
+| `GET /students/{studentId}/absences/details/{from}` | `list_absences` | `from` è `YYYYMMDD`; stessa proiezione privacy dalla data indicata. | Lettura. |
+| `GET /students/{studentId}/absences/details/{from}/{to}` | `list_absences` | Date `YYYYMMDD`, intervallo inclusivo; stessa proiezione privacy. | Lettura. |
+| `GET /students/{studentId}/noticeboard` | `list_noticeboard` | Nessun parametro; restituisce gli avvisi dopo la proiezione privacy. Degli allegati è esposto solo `attachNum`, mai il nome del file. | Lettura; non segna gli avvisi come letti. |
 | `POST /students/{studentId}/noticeboard/read/{eventCode}/{pubId}/101` | `mark_notice_read` | Richiede `event_code` e `publication_id` dai metadati. | Modifica lo stato dell’avviso; richiede consenso esplicito. |
 | `GET /students/{studentId}/noticeboard/attach/{eventCode}/{pubId}/{attachNum}` | `get_notice_attachment` | `attachNum` va preso da `attachments[].attachNum`; nel tool `attach_num` è predefinito a `1`. Il body riuscito viene salvato come byte originali, senza convertirlo in JSON o testo in base al MIME. | Lettura remota; il tool salva il file nel percorso assoluto `destination_path` fornito dall'agente e restituisce percorso, MIME type e dimensione. Non segna l'avviso come letto e non sovrascrive file esistenti. |
-| `GET /students/{studentId}/didactics` | `list_didactics` | Nessun parametro; restituisce il JSON dei materiali didattici e dei metadati. | Lettura. |
+| `GET /students/{studentId}/didactics` | `list_didactics` | Nessun parametro; restituisce cartelle e contenuti dopo la proiezione privacy (mai nome o ID del docente che li ha condivisi). | Lettura. |
 | `GET /students/{studentId}/didactics/item/{contentId}` | `download_didactics_item` | `contentId` proviene da `content_id`; il body riuscito viene trattato come byte originali del file, senza convertirlo in JSON o testo in base al MIME. | Lettura remota; il tool salva il file nel percorso assoluto `destination_path` fornito dall'agente e restituisce percorso, MIME type e dimensione. Non sovrascrive file esistenti. |
+
+La rotta `GET /students/{studentId}/card` **non è più chiamata dal client**
+(rimossa nella 0.2.0 insieme allo strumento MCP `get_profile`): la scheda
+restituisce nome, cognome, data di nascita, codice fiscale e codici di
+scuola/classe dello studente, dati che nessun compito dell'agente richiede.
+Non reintrodurla senza una decisione privacy esplicita e aggiornata.
 
 I due tool di download non sono duplicati: `get_notice_attachment` segue
 `list_noticeboard` e usa gli identificativi dell'avviso più `attach_num`;
@@ -84,6 +95,19 @@ password non devono comparire negli esempi, nei log o nella documentazione.
 - Gli errori HTTP esposti al chiamante riportano il codice di stato, non il
   body completo dell'errore. Le risposte JSON con una chiave `error` sono
   trasformate in un errore generico.
+- Gli errori restituiti all'agente non includono mai il percorso del file
+  credenziali (contiene il nome utente del sistema operativo) né l'URL
+  delle richieste (contiene la matricola numerica): gli errori di trasporto
+  e di accesso al file non avvolgono (`%w`) la causa originale. Per lo
+  stesso motivo `get_setup_status` restituisce solo il booleano
+  `configured`. Il percorso resta disponibile all'operatore umano in
+  terminale con `bin/classeviva --credentials-path`.
+- Ogni payload JSON che raggiunge uno strumento MCP è prima proiettato
+  sulle allowlist di `internal/classeviva/privacy.go`: i campi non elencati
+  per l'endpoint sono scartati in locale, le stringhe conservate sono
+  ripulite da UID, matricola, password, codice fiscale ed e-mail. I byte
+  dei download non sono proiettati perché non entrano nel risultato MCP:
+  vengono scritti nel percorso locale scelto dall'utente.
 
 ### Regole delle date
 
@@ -157,6 +181,11 @@ all'interfaccia locale del plugin, non al servizio ClasseViva.
 ## Dove mantenere aggiornato l'inventario
 
 - Implementazione API mobile: `internal/classeviva/client.go`.
+- Confine privacy verso l'agente (allowlist per endpoint, denylist di
+  sicurezza, pulizia delle stringhe): `internal/classeviva/privacy.go`,
+  con i test di non-fuga in `internal/classeviva/privacy_test.go`. Ogni
+  nuovo campo/endpoint va aggiunto alle allowlist solo dopo averne
+  verificato la natura con payload reali anonimizzati.
 - Associazione tra strumenti MCP e metodi client: `cmd/classeviva/main.go`.
 - Salvataggio locale dei materiali: `cmd/classeviva/download.go` e
   `internal/classeviva/download.go`.

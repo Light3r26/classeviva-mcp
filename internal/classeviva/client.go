@@ -61,23 +61,27 @@ func NewFromUserConfig() (*Client, error) {
 
 // NewFromFile expects the ClasseViva UID on line one and password on line two.
 func NewFromFile(path string) (*Client, error) {
+	// Error messages returned from this package reach the MCP agent, so
+	// they must never embed the credentials path (it contains the OS
+	// username) or wrap OS errors that do. The path stays available to
+	// the human operator through the local --credentials-path CLI flag.
 	info, err := os.Stat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("credentials file not found at %s; create it with the ClasseViva UID on line 1 and password on line 2", path)
+			return nil, errors.New("credentials file not found; create it with the ClasseViva UID on line 1 and password on line 2")
 		}
-		return nil, fmt.Errorf("cannot read credentials file metadata: %w", err)
+		return nil, errors.New("cannot read credentials file metadata")
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("credentials path %s is not a regular file", path)
+		return nil, errors.New("credentials file is not a regular file")
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("credentials file permissions are too broad; run chmod 600 %q", path)
+		return nil, errors.New("credentials file permissions are too broad; run chmod 600 on the credentials file")
 	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read credentials file: %w", err)
+		return nil, errors.New("cannot read credentials file")
 	}
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	if len(lines) < 2 {
@@ -129,14 +133,14 @@ func isASCIILetter(value byte) bool {
 	return value >= 'A' && value <= 'Z' || value >= 'a' && value <= 'z'
 }
 
-// GetProfile returns the student's card data.
-func (c *Client) GetProfile(ctx context.Context) (any, error) {
-	return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/card")
-}
+// There is deliberately no GetProfile method: the /card endpoint returns
+// the student's name, birth date, fiscal code and school/class codes, and
+// no agent task needs them. Not fetching the card at all is stronger than
+// filtering it after the fact.
 
 // ListHomeworks returns the separate homework index without changing completion state.
 func (c *Client) ListHomeworks(ctx context.Context) (any, error) {
-	return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/homeworks/index")
+	return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/homeworks/index", homeworkFields)
 }
 
 // GetAgenda returns agenda entries for an inclusive date range.
@@ -148,7 +152,7 @@ func (c *Client) GetAgenda(ctx context.Context, from, to time.Time) (any, error)
 		return nil, errors.New("date range cannot exceed 366 days")
 	}
 	path := "/students/" + url.PathEscape(c.student) + "/agenda/all/" + from.Format("20060102") + "/" + to.Format("20060102")
-	return c.getJSON(ctx, path)
+	return c.getJSON(ctx, path, agendaFields)
 }
 
 // GetLessons returns today's lessons, lessons for one date, or lessons in an
@@ -160,11 +164,11 @@ func (c *Client) GetLessons(ctx context.Context, date, from, to *time.Time) (any
 			return nil, errors.New("date cannot be combined with from and to")
 		}
 		path := "/students/" + url.PathEscape(c.student) + "/lessons/" + date.Format("20060102")
-		return c.getJSON(ctx, path)
+		return c.getJSON(ctx, path, lessonsFields)
 	}
 
 	if from == nil && to == nil {
-		return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/lessons/today")
+		return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/lessons/today", lessonsFields)
 	}
 	if from == nil || to == nil {
 		return nil, errors.New("from and to must be provided together")
@@ -177,7 +181,7 @@ func (c *Client) GetLessons(ctx context.Context, date, from, to *time.Time) (any
 	}
 
 	path := "/students/" + url.PathEscape(c.student) + "/lessons/" + from.Format("20060102") + "/" + to.Format("20060102")
-	return c.getJSON(ctx, path)
+	return c.getJSON(ctx, path, lessonsFields)
 }
 
 // GetAbsences returns all absence records, records from a start date, or
@@ -187,10 +191,10 @@ func (c *Client) GetAbsences(ctx context.Context, from, to *time.Time) (any, err
 		if to != nil {
 			return nil, errors.New("from is required when to is provided")
 		}
-		return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/absences/details")
+		return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/absences/details", absenceFields)
 	}
 	if to == nil {
-		return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/absences/details/"+from.Format("20060102"))
+		return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/absences/details/"+from.Format("20060102"), absenceFields)
 	}
 	if from.After(*to) {
 		return nil, errors.New("from must be on or before to")
@@ -200,12 +204,12 @@ func (c *Client) GetAbsences(ctx context.Context, from, to *time.Time) (any, err
 	}
 
 	path := "/students/" + url.PathEscape(c.student) + "/absences/details/" + from.Format("20060102") + "/" + to.Format("20060102")
-	return c.getJSON(ctx, path)
+	return c.getJSON(ctx, path, absenceFields)
 }
 
 // GetNoticeboard returns current notice-board items without marking them read.
 func (c *Client) GetNoticeboard(ctx context.Context) (any, error) {
-	return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/noticeboard")
+	return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/noticeboard", noticeFields)
 }
 
 // MarkNoticeRead changes the remote reading status of one notice.
@@ -232,7 +236,7 @@ func (c *Client) MarkNoticeRead(ctx context.Context, eventCode, publicationID st
 
 // GetDidactics returns the list of didactic materials.
 func (c *Client) GetDidactics(ctx context.Context) (any, error) {
-	return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/didactics")
+	return c.getJSON(ctx, "/students/"+url.PathEscape(c.student)+"/didactics", didacticsFields)
 }
 
 // GetDidacticsItem returns one didactic item's original MIME type and bytes.
@@ -291,13 +295,16 @@ func validatePathPart(label, value string) error {
 	return nil
 }
 
-func (c *Client) getJSON(ctx context.Context, path string) (any, error) {
+// getJSON fetches a payload and projects it onto the endpoint allowlist
+// before returning it. Raw API JSON must never reach the MCP layer (and
+// hence the agent) unfiltered; see privacy.go.
+func (c *Client) getJSON(ctx context.Context, path string, allowed map[string]bool) (any, error) {
 	data, mimeType, body, err := c.getJSONOrFile(ctx, path)
 	if err != nil {
 		return nil, err
 	}
 	if data != nil {
-		return data, nil
+		return c.projectForAgent(data, allowed), nil
 	}
 	return nil, fmt.Errorf("ClasseViva returned %s data where JSON was expected (%d bytes)", mimeType, len(body))
 }
@@ -310,7 +317,7 @@ func (c *Client) getJSONOrFile(ctx context.Context, path string) (any, string, [
 	if json.Valid(body) {
 		var value any
 		if err := json.Unmarshal(body, &value); err != nil {
-			return nil, "", nil, fmt.Errorf("cannot decode ClasseViva JSON: %w", err)
+			return nil, "", nil, errors.New("cannot decode ClasseViva JSON")
 		}
 		if obj, ok := value.(map[string]any); ok {
 			if _, failed := obj["error"]; failed {
@@ -362,7 +369,7 @@ func (c *Client) getToken(ctx context.Context) (string, error) {
 		"uid":   c.uid,
 	})
 	if err != nil {
-		return "", fmt.Errorf("cannot prepare ClasseViva login: %w", err)
+		return "", errors.New("cannot prepare ClasseViva login")
 	}
 	body, _, status, err := c.request(ctx, http.MethodPost, apiBaseURL+"/auth/login", json.RawMessage(loginBody), "")
 	if err != nil {
@@ -394,13 +401,13 @@ func (c *Client) request(ctx context.Context, method, endpoint string, payload a
 	if payload != nil {
 		b, err := json.Marshal(payload)
 		if err != nil {
-			return nil, "", 0, fmt.Errorf("cannot encode ClasseViva request: %w", err)
+			return nil, "", 0, errors.New("cannot encode ClasseViva request")
 		}
 		requestBody = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, requestBody)
 	if err != nil {
-		return nil, "", 0, fmt.Errorf("cannot prepare ClasseViva request: %w", err)
+		return nil, "", 0, errors.New("cannot prepare ClasseViva request")
 	}
 	req.Header.Set("Z-DEV-ApiKey", apiDeviceKey)
 	req.Header.Set("User-Agent", userAgent)
@@ -413,12 +420,14 @@ func (c *Client) request(ctx context.Context, method, endpoint string, payload a
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, "", 0, fmt.Errorf("ClasseViva request failed: %w", err)
+		// Deliberately not wrapped: transport errors embed the request
+		// URL, which contains the numeric student ID.
+		return nil, "", 0, errors.New("ClasseViva request failed")
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	if err != nil {
-		return nil, "", 0, fmt.Errorf("cannot read ClasseViva response: %w", err)
+		return nil, "", 0, errors.New("cannot read ClasseViva response")
 	}
 	if len(body) > maxBodyBytes {
 		return nil, "", 0, errors.New("ClasseViva response exceeds the 16 MiB safety limit")

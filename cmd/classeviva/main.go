@@ -73,9 +73,12 @@ func (s *service) beginSetup() (*setupui.Session, error) {
 
 type EmptyInput struct{}
 
+// SetupStatusOutput deliberately exposes only the boolean. The
+// credentials file path embeds the OS username, so it is not returned to
+// the agent; a human operator can print it locally with
+// `bin/classeviva --credentials-path`.
 type SetupStatusOutput struct {
-	Configured bool   `json:"configured" jsonschema:"Whether a readable ClasseViva credentials file is configured."`
-	Path       string `json:"path" jsonschema:"Local path to the credentials file; contains no credentials."`
+	Configured bool `json:"configured" jsonschema:"Whether a readable ClasseViva credentials file is configured."`
 }
 
 type SetupURLInput struct{}
@@ -127,18 +130,18 @@ func main() {
 	svc := &service{}
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "classeviva",
-		Version: "0.1.18",
+		Version: "0.2.0",
 	}, nil)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_setup_status",
-		Description: "Controlla se le credenziali ClasseViva locali sono configurate. Non restituisce UID o password.",
+		Description: "Controlla se le credenziali ClasseViva locali sono configurate. Restituisce solo il booleano configured: mai UID, password o percorso del file (il percorso contiene il nome utente del sistema operativo).",
 	}, func(_ context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, any, error) {
-		configured, path, err := classeviva.CredentialsConfigured()
+		configured, _, err := classeviva.CredentialsConfigured()
 		if err != nil {
 			return nil, nil, err
 		}
-		return nil, SetupStatusOutput{Configured: configured, Path: path}, nil
+		return nil, SetupStatusOutput{Configured: configured}, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -152,21 +155,13 @@ func main() {
 		return nil, SetupURLOutput{URL: session.URL(), ExpiresInSeconds: 600}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_profile",
-		Description: "Legge la scheda dello studente ClasseViva autenticato. Strumento di sola lettura.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, any, error) {
-		client, err := svc.getClient()
-		if err != nil {
-			return nil, nil, err
-		}
-		data, err := client.GetProfile(ctx)
-		return nil, data, err
-	})
+	// Note: there is intentionally no get_profile tool. The student card
+	// contains name, birth date and fiscal code; no agent task needs it,
+	// and not fetching it is stronger than filtering it.
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_agenda",
-		Description: "Legge eventi e annotazioni dell'agenda nell'intervallo ISO inclusivo. Per cercare compiti consulta anche list_homeworks. Strumento di sola lettura.",
+		Description: "Legge eventi e annotazioni dell'agenda nell'intervallo ISO inclusivo. Per cercare compiti consulta anche list_homeworks. Strumento di sola lettura. Output filtrato lato server con allowlist: nessun dato anagrafico dello studente, nessun nome di docente o classe.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input AgendaInput) (*mcp.CallToolResult, any, error) {
 		from, err := time.Parse("2006-01-02", input.From)
 		if err != nil {
@@ -186,7 +181,7 @@ func main() {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_homeworks",
-		Description: "Legge la sezione Compiti di ClasseViva, separata dall'agenda. Restituisce tutti i compiti disponibili con assignmentDate e expiryDate; filtra per scadenza. Per una ricerca completa consulta anche get_agenda. Sola lettura, non segna i compiti come fatti.",
+		Description: "Legge la sezione Compiti di ClasseViva, separata dall'agenda. Restituisce tutti i compiti disponibili con assignmentDate e expiryDate; filtra per scadenza. Per una ricerca completa consulta anche get_agenda. Sola lettura, non segna i compiti come fatti. Output filtrato lato server con allowlist: nessun dato anagrafico o messaggio privato.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, any, error) {
 		client, err := svc.getClient()
 		if err != nil {
@@ -198,7 +193,7 @@ func main() {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_lessons",
-		Description: "Elenca le lezioni ClasseViva di oggi, di un singolo giorno o di un intervallo inclusivo. Senza date restituisce oggi; usa date per un giorno oppure from e to insieme. Date ISO YYYY-MM-DD. Strumento di sola lettura.",
+		Description: "Elenca le lezioni ClasseViva di oggi, di un singolo giorno o di un intervallo inclusivo. Senza date restituisce oggi; usa date per un giorno oppure from e to insieme. Date ISO YYYY-MM-DD. Strumento di sola lettura. Output filtrato lato server con allowlist: nessun nome di docente, classe o studente.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input LessonsInput) (*mcp.CallToolResult, any, error) {
 		date, err := parseOptionalISODate("date", input.Date)
 		if err != nil {
@@ -228,7 +223,7 @@ func main() {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_absences",
-		Description: "Elenca le assenze registrate su ClasseViva. Senza date restituisce tutti i dettagli; con from restituisce i dati da quella data; con from e to restituisce l'intervallo inclusivo. Date ISO YYYY-MM-DD. Strumento di sola lettura.",
+		Description: "Elenca le assenze registrate su ClasseViva. Senza date restituisce tutti gli eventi; con from restituisce i dati da quella data; con from e to restituisce l'intervallo inclusivo. Date ISO YYYY-MM-DD. Strumento di sola lettura. I motivi di giustificazione (anche sanitari) non vengono mai esposti all'agente.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input AbsencesInput) (*mcp.CallToolResult, any, error) {
 		from, err := parseOptionalISODate("from", input.From)
 		if err != nil {
@@ -251,7 +246,7 @@ func main() {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_noticeboard",
-		Description: "Elenca gli avvisi della bacheca ClasseViva senza marcarli come letti. Strumento di sola lettura.",
+		Description: "Elenca gli avvisi della bacheca ClasseViva senza marcarli come letti. Strumento di sola lettura. Output filtrato lato server con allowlist: degli allegati viene esposto solo attachNum, mai il nome del file.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, any, error) {
 		client, err := svc.getClient()
 		if err != nil {
@@ -303,7 +298,7 @@ func main() {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_didactics",
-		Description: "Elenca i materiali didattici ClasseViva. Strumento di sola lettura.",
+		Description: "Elenca i materiali didattici ClasseViva (cartelle e contenuti). Strumento di sola lettura. Output filtrato lato server con allowlist: nessun nome o ID del docente.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, any, error) {
 		client, err := svc.getClient()
 		if err != nil {

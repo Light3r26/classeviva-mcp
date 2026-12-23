@@ -19,7 +19,8 @@ func CredentialsConfigured() (bool, string, error) {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		return false, path, nil
 	} else if err != nil {
-		return false, path, fmt.Errorf("cannot inspect credentials file: %w", err)
+		// Not wrapped: OS errors embed the credentials path.
+		return false, path, errors.New("cannot inspect credentials file")
 	}
 	if _, err := NewFromFile(path); err != nil {
 		return false, path, nil

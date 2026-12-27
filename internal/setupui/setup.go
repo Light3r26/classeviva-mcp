@@ -110,7 +110,7 @@ func Start(save func(uid, password string) error) (*Session, error) {
 	return s, nil
 }
 
-// URL is the temporary local URL to open in the Codex browser panel.
+// URL is the temporary local URL for the user to open in their browser.
 func (s *Session) URL() string { return s.url }
 
 // Done closes when the one-time page expires, succeeds, or is otherwise shut down.
@@ -159,7 +159,7 @@ func (s *Session) handle(save func(uid, password string) error) http.HandlerFunc
 
 func (s *Session) handleSave(w http.ResponseWriter, r *http.Request, save func(uid, password string) error) {
 	if !allowedSetupOrigin(r.Header.Get("Origin"), s.addr) {
-		http.Error(w, "Origine della richiesta non valida. Riapri la pagina dal link fornito da Codex.", http.StatusForbidden)
+		http.Error(w, "Origine della richiesta non valida. Riapri la pagina dal link fornito dall'agente.", http.StatusForbidden)
 		return
 	}
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -210,7 +210,7 @@ func (s *Session) handleSave(w http.ResponseWriter, r *http.Request, save func(u
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = resultPage.Execute(w, struct{ Title, Message string }{
 		Title:   "Credenziali salvate",
-		Message: "Le credenziali sono state salvate nel file locale di configurazione. Puoi tornare a Codex.",
+		Message: "Le credenziali sono state salvate nel file locale di configurazione. Puoi tornare alla conversazione.",
 	})
 	time.AfterFunc(time.Second, s.Close)
 }

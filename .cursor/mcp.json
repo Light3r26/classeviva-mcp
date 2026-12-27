@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "classeviva": {
+      "command": "./bin/classeviva",
+      "args": []
+    }
+  }
+}

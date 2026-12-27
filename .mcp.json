@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "classeviva": {
+      "command": "${CLAUDE_PLUGIN_ROOT:-./bin/classeviva}",
+      "args": []
+    }
+  }
+}

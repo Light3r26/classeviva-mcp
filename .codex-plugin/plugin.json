@@ -1,6 +1,6 @@
 {
   "name": "classeviva",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Consulta agenda, lezioni, assenze e bacheca ClasseViva; salva allegati e materiali didattici nel percorso locale indicato.",
   "author": {
     "name": "Local developer"
@@ -18,7 +18,7 @@
     ],
     "defaultPrompt": [
       "Che compiti ho domani?",
-      "Configura ClasseViva nel browser laterale di Codex.",
+      "Configura ClasseViva nel browser locale.",
       "Mostrami i compiti per una data specifica.",
       "Cerca nuovi avvisi nella bacheca ClasseViva."
     ]

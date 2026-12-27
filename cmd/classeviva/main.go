@@ -30,7 +30,7 @@ func (s *service) getClient() (*classeviva.Client, error) {
 	}
 	c, err := classeviva.NewFromUserConfig()
 	if err != nil {
-		return nil, fmt.Errorf("ClasseViva non è configurato o il file credenziali non è valido: %w. Usa get_setup_status e begin_credentials_setup per configurarlo nel browser laterale di Codex", err)
+		return nil, fmt.Errorf("ClasseViva non è configurato o il file credenziali non è valido: %w. Usa get_setup_status e begin_credentials_setup per configurarlo nel browser locale", err)
 	}
 	s.client = c
 	return s.client, nil
@@ -84,7 +84,7 @@ type SetupStatusOutput struct {
 type SetupURLInput struct{}
 
 type SetupURLOutput struct {
-	URL              string `json:"url" jsonschema:"Short-lived local URL to open in the Codex browser panel."`
+	URL              string `json:"url" jsonschema:"Short-lived local URL to open in the user's local browser."`
 	ExpiresInSeconds int    `json:"expires_in_seconds" jsonschema:"Seconds before the local setup page expires."`
 }
 
@@ -130,7 +130,7 @@ func main() {
 	svc := &service{}
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "classeviva",
-		Version: "0.2.0",
+		Version: "0.3.0",
 	}, nil)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -146,7 +146,7 @@ func main() {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "begin_credentials_setup",
-		Description: "Avvia per 10 minuti una pagina temporanea solo locale per inserire UID e password ClasseViva. Restituisce un link senza credenziali; aprilo nel browser laterale di Codex.",
+		Description: "Avvia per 10 minuti una pagina temporanea solo locale per inserire UID e password ClasseViva. Restituisce un link senza credenziali; aprilo nel browser locale dell'utente (o mostraglielo se non hai uno strumento per aprire URL).",
 	}, func(_ context.Context, _ *mcp.CallToolRequest, _ SetupURLInput) (*mcp.CallToolResult, any, error) {
 		session, err := svc.beginSetup()
 		if err != nil {

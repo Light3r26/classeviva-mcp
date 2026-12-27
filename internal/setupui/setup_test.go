@@ -22,7 +22,7 @@ func postSetupForm(t *testing.T, origin string, save func(string, string) error)
 	return resp.Code
 }
 
-func TestSetupFormAcceptsOpaqueCodexBrowserOrigin(t *testing.T) {
+func TestSetupFormAcceptsOpaqueBrowserOrigin(t *testing.T) {
 	saved := false
 	if status := postSetupForm(t, "null", func(string, string) error {
 		saved = true

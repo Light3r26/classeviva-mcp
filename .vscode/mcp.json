@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "classeviva": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/bin/classeviva",
+      "args": []
+    }
+  }
+}

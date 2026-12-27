@@ -1,0 +1,9 @@
+{
+  "name": "classeviva",
+  "version": "0.3.0",
+  "description": "Consulta agenda, compiti, lezioni, assenze, bacheca e materiali didattici ClasseViva con output filtrato lato server: nessun dato anagrafico dello studente raggiunge l'agente. Salva allegati e materiali didattici nel percorso locale indicato.",
+  "author": {
+    "name": "Local developer"
+  },
+  "skills": "./skills/"
+}

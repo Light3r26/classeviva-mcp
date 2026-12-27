@@ -4,12 +4,15 @@ Questo file raccoglie le decisioni operative e i guasti già diagnosticati. Legg
 
 ## Architettura di caricamento
 
-- `.codex-plugin/plugin.json` installa la skill ClasseViva. Il server MCP viene registrato separatamente nel config locale dell'utente con il nome `classeviva`.
-- `make install-local-plugin` compila `bin/classeviva`, aggiorna il marketplace locale, reinstalla la skill e registra il server MCP con il percorso assoluto del checkout. È la procedura standard dopo modifiche al server, agli strumenti o alla skill.
-- Per aggiornare un checkout già installato dal ramo upstream, seguire la skill locale `.agents/skills/update-classeviva-mcp/SKILL.md`. Questa skill è istruzione di sviluppo del repository e non fa parte del plugin distribuito; il plugin contiene solo un rimando alla procedura.
-- `make install-local-mcp` ricompila e aggiorna soltanto la registrazione MCP. Usarlo quando serve riallineare il server senza reinstallare la skill.
-- La registrazione MCP è locale all'utente e all'host Codex. Le nuove conversazioni locali, anche avviate in altre cartelle sullo stesso host, usano quel config. Ogni altro utente o host deve eseguire l'installazione nel proprio checkout. Un server stdio locale non è disponibile nelle conversazioni remote/cloud.
+Il server è agnostico rispetto all'agente: un normale server MCP stdio (istruzione generica: comando = percorso di `bin/classeviva`, nessun argomento). Ogni agente lo registra nella propria configurazione; le registrazioni di progetto incluse nel repository (`.mcp.json` per Claude Code, `.cursor/mcp.json`, `.vscode/mcp.json`, `opencode.json`) usano percorsi relativi alla radice del workspace, quelle utente/globali usano il percorso assoluto del checkout.
+
+- `.codex-plugin/plugin.json` installa la skill ClasseViva **in Codex** (manifest storico, mantenuto per compatibilità). Per Claude Code il manifest equivalente è `.claude-plugin/plugin.json`; la stessa skill (formato Agent Skills) è condivisa da entrambi. Il server MCP viene registrato separatamente nella config dell'agente con il nome `classeviva`.
+- `make install-local-plugin` compila `bin/classeviva`, aggiorna il marketplace locale Codex, reinstalla la skill e registra il server MCP con il percorso assoluto del checkout. È la procedura standard **per Codex** dopo modifiche al server, agli strumenti o alla skill. Per Claude Code in ambito utente usare `make install-claude`; per gli altri agenti riallineare la voce nella loro configurazione dopo `make build`.
+- Per aggiornare un checkout già installato dal ramo upstream, seguire la skill locale `.agents/skills/update-classeviva-mcp/SKILL.md`. Questa skill è istruzione di sviluppo del repository e non fa parte del plugin distribuito; è specifica dell'installazione Codex (marketplace locale) e non si applica agli altri agenti.
+- `make install-local-mcp` ricompila e aggiorna soltanto la registrazione MCP in Codex. Usarlo quando serve riallineare il server senza reinstallare la skill Codex.
+- La registrazione MCP è locale all'utente e all'host. Per Codex e Claude Code le registrazioni utente (percorso assoluto) valgono anche avviando conversazioni in altre cartelle sullo stesso host; per gli altri agenti dipende dall'ambito della config (progetto/workspace o utente). Ogni altro utente o host deve eseguire l'installazione nel proprio checkout. Un server stdio locale non è disponibile nelle conversazioni remote/cloud di nessun agente.
 - Una conversazione già aperta non aggiorna il proprio elenco di strumenti. Dopo l'installazione verificare da una nuova conversazione locale.
+- Nel server Go e nella skill distribuita non assumere mai un agente specifico: niente strumenti proprietari (niente `codex_*` né apertura in pannelli laterali), niente comandi CLI di un singolo agente nelle istruzioni. L'URL di setup credenziali va aperto con il browser integrato se disponibile, altrimenti mostrato all'utente. Le stringhe rivolte all'agente/utente devono restare neutrali.
 
 ## Errore di avvio già risolto
 
@@ -43,8 +46,8 @@ Una sessione CLI avviata in sandbox di sola lettura può fallire prima dell'MCP 
 
 - Dopo ogni commit delle modifiche a questo repository, eseguire anche il push del branch sul remoto, salvo diversa indicazione esplicita dell'utente; se il push fallisce, comunicarlo con il motivo senza dichiarare pubblicate le modifiche.
 - Quando si aggiunge o modifica un tool o una rotta ClasseViva, aggiornare `docs/classeviva-api.md`, `skills/classeviva-setup/SKILL.md` e la tabella degli strumenti in `README.md`, mantenendo coerenti nomi, parametri, intervalli data, stato d'uso ed effetti collaterali.
-- Tenere allineata la versione in `.codex-plugin/plugin.json` con quella dichiarata in `cmd/classeviva/main.go`; ricompilare il binario tracciato `bin/classeviva`.
-- Dopo modifiche al codice, ai tool o alla skill, eseguire `make install-local-plugin` per aggiornare la copia locale e la registrazione usate dalle conversazioni future.
+- Tenere allineata la versione in `.codex-plugin/plugin.json` e in `.claude-plugin/plugin.json` con quella dichiarata in `cmd/classeviva/main.go`; ricompilare il binario tracciato `bin/classeviva`.
+- Dopo modifiche al codice, ai tool o alla skill, ricompilare ed eseguire la registrazione per l'agente o gli agenti in uso (per Codex `make install-local-plugin`, per Claude Code `make install-claude`, per gli altri `make build` + riallineo della config) per aggiornare la copia locale usata dalle conversazioni future. Quando si toccano registrazione, skill o stringhe rivolte all'agente, verificare anche un handshake MCP reale con un client diverso da Codex (o uno script JSON-RPC stdio neutro) prima di dichiarare la compatibilità multi-agente.
 - Prima di eseguire quel target in un ambiente utente, verificare che il server MCP chiamato `classeviva` non abbia argomenti o variabili d'ambiente personalizzati: il target rimuove e ricrea la registrazione con il solo percorso assoluto del binario.
 - Prima di pubblicare, verificare il diff e l'esito di `go test ./...`; poi controllare installazione, registrazione MCP e almeno una chiamata reale da una sessione nuova.
 
